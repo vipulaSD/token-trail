@@ -1,28 +1,13 @@
 services:
-  otel-collector:
-    image: otel/opentelemetry-collector # @TODO: pin image
+  mlflow:
+    image: ghcr.io/mlflow/mlflow
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
     volumes:
-      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+      - ./data/mlflow:/mlflow
     ports:
-      - 4317:4317 # OTLP gRPC receiver
-      - 4318:4318 # OTLP HTTP receiver
-
-  prometheus:
-    image: prom/prometheus # @TODO: pin image
-    volumes:
-      - ./prometheus.yaml:/etc/prometheus.yaml:ro
-      - ./data/prometheus:/prometheus
-    ports:
-      - 9090:9090
-
-  grafana:
-    image: grafana/grafana # @TODO: pin image
-    volumes:
-      - ./data/grafana:/var/lib/grafana
-    ports:
-      - 3000:3000
-    depends_on: [prometheus]
-
-volumes:
-  prometheus-data:
-  grafana-data:
+      - 5000:5000
