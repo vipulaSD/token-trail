@@ -2,7 +2,7 @@
 
 Token Trail is a **performance-focused learning project** exploring how to build a fast, low-footprint, single-binary local observability service from scratch.
 
-See [ADR-001: Local AI Coding Harness Observability Stack Architecture](./adr/001-local-ai-observability-stack.md) for the initial architecture decision record.
+See [ADR-001: Local AI Coding Harness Observability Stack Architecture](./adr/001-local-ai-observability-stack.md) for the initial architecture decision record, and [Learning & Development Roadmap](./roadmap.md) for planned milestones.
 
 ---
 
@@ -48,6 +48,7 @@ flowchart LR
 | `src/server.rs` | Axum HTTP API (`/api/health`) and `rust-embed` static SPA asset serving |
 | `web/` | SolidJS + TypeScript + Vite + ECharts frontend application |
 | `docs/adr/` | Architecture Decision Records |
+| `docs/roadmap.md` | Learning & development milestones and performance focus areas |
 
 ---
 
@@ -79,13 +80,3 @@ The Rust server embeds `web/dist/` at compile time using `rust-embed`. Because o
    ```
 
 During local frontend development, run `cargo run` on port `8080` alongside `pnpm --dir web dev` on port `5173`; Vite proxies `/api/*` requests to the Axum backend.
-
----
-
-## Learning & Development Roadmap
-
-1. **Walking skeleton** *(current)*: Single-binary HTTP server, embedded DuckDB health check, passive `notify` watcher, and SolidJS + ECharts UI shell.
-2. **Pluggable source adapters**: Streaming, incremental parsers for common structured log formats (JSONL/NDJSON).
-3. **Normalized analytical schema**: DuckDB tables and indexes tuned for time-windowed command, latency, and error-rate queries.
-4. **Aggregation & drill-down API**: Time-range filtering, p95 latency breakdowns, and full session/payload inspection endpoints.
-5. **Interactive dashboards & benchmarks**: ECharts time-series/distribution views and ingestion/query throughput benchmarks.

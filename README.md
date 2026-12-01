@@ -4,6 +4,7 @@ A **performance-focused learning project** exploring how to build a fast, low-fo
 
 - [ADR-001: Local AI Coding Harness Observability Stack Architecture](./docs/adr/001-local-ai-observability-stack.md)
 - [Architecture Guide](./docs/architecture.md)
+- [Learning & Development Roadmap](./docs/roadmap.md)
 
 ## Overview
 
