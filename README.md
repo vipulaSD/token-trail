@@ -76,6 +76,10 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+## Versioning
+
+This project uses [CalVer](https://calver.org/) in `YYYY.M.PATCH` format (e.g. `2026.12.0`, using an unpadded month for Cargo and npm compatibility).
+
 ## License
 
 Licensed under the [Apache License 2.0](./LICENSE).
