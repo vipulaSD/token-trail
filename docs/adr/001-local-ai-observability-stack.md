@@ -1,6 +1,6 @@
 # ADR-001: Local AI Coding Harness Observability Stack Architecture
 
-- **Status:** Accepted
+- **Status:** Decided
 - **Date:** 2026-12-01
 - **Context:** Performance-focused learning project for local workstation & homelab log observability
 
@@ -21,8 +21,13 @@ This is a hands-on learning project focused on building a fast, self-contained l
 
 We will build a **self-contained, single-binary local observability service** using the following architecture:
 
-```text
-Configurable Local Log Paths ─┐
-(JSONL / NDJSON / Structured ─┼─▶ Passive Watcher (notify) ─▶ DuckDB (Embedded) ─▶ Axum HTTP API ─▶ SolidJS + ECharts
- Agent Logs)                 ─┘   (Rust)                      (Normalized)         (rust-embed)      (TypeScript)
+```mermaid
+flowchart LR
+    LOGS["Configurable Local Log Paths\n(JSONL / NDJSON / Structured Logs)"]
+    WATCH["Passive Watcher\n(Rust · notify)"]
+    DB["Embedded DuckDB\n(Normalized)"]
+    API["Axum HTTP API\n(rust-embed)"]
+    UI["SolidJS + ECharts\n(TypeScript)"]
+
+    LOGS --> WATCH --> DB --> API --> UI
 ```
