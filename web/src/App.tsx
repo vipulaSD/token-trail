@@ -1,5 +1,5 @@
 import * as echarts from "echarts";
-import { createResource, onCleanup, onMount, Show } from "solid-js";
+import { createMemo, Errored, Loading, onSettled } from "solid-js";
 
 interface HealthResponse {
   status: string;
@@ -19,10 +19,14 @@ async function fetchHealth(): Promise<HealthResponse> {
   return res.json() as Promise<HealthResponse>;
 }
 
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : "Backend unavailable";
+}
+
 function ActivityChart() {
   let container: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     if (!container) return;
     const chart = echarts.init(container);
     chart.setOption({
@@ -58,10 +62,10 @@ function ActivityChart() {
     });
     observer.observe(container);
 
-    onCleanup(() => {
+    return () => {
       observer.disconnect();
       chart.dispose();
-    });
+    };
   });
 
   return (
@@ -69,13 +73,18 @@ function ActivityChart() {
       <h2 class="chart-title">
         Sample Event Throughput — awaiting live ingestion adapters
       </h2>
-      <div ref={container} class="chart-container" />
+      <div
+        ref={(el) => {
+          container = el;
+        }}
+        class="chart-container"
+      />
     </section>
   );
 }
 
 export default function App() {
-  const [health] = createResource(fetchHealth);
+  const health = createMemo(() => fetchHealth());
 
   return (
     <main class="page">
@@ -88,47 +97,37 @@ export default function App() {
         </div>
       </header>
 
-      <Show
-        when={!health.loading}
-        fallback={<p class="subtitle">Checking backend health…</p>}
+      <Errored
+        fallback={(err) => (
+          <div class="card">
+            <div class="card-label">Service Status</div>
+            <div class="card-value status-err">{formatError(err())}</div>
+          </div>
+        )}
       >
-        <Show
-          when={!health.error && health()}
-          fallback={
+        <Loading fallback={<p class="subtitle">Checking backend health…</p>}>
+          <section class="grid">
             <div class="card">
               <div class="card-label">Service Status</div>
-              <div class="card-value status-err">
-                {health.error instanceof Error
-                  ? health.error.message
-                  : "Backend unavailable"}
+              <div class="card-value status-ok">{health().status}</div>
+            </div>
+            <div class="card">
+              <div class="card-label">Binary Version</div>
+              <div class="card-value">v{health().version}</div>
+            </div>
+            <div class="card">
+              <div class="card-label">Storage Engine</div>
+              <div class="card-value">
+                {health().storage.engine} ({health().storage.version})
               </div>
             </div>
-          }
-        >
-          {(data) => (
-            <section class="grid">
-              <div class="card">
-                <div class="card-label">Service Status</div>
-                <div class="card-value status-ok">{data().status}</div>
-              </div>
-              <div class="card">
-                <div class="card-label">Binary Version</div>
-                <div class="card-value">v{data().version}</div>
-              </div>
-              <div class="card">
-                <div class="card-label">Storage Engine</div>
-                <div class="card-value">
-                  {data().storage.engine} ({data().storage.version})
-                </div>
-              </div>
-              <div class="card">
-                <div class="card-label">Watched Paths</div>
-                <div class="card-value">{data().watched_path_count}</div>
-              </div>
-            </section>
-          )}
-        </Show>
-      </Show>
+            <div class="card">
+              <div class="card-label">Watched Paths</div>
+              <div class="card-value">{health().watched_path_count}</div>
+            </div>
+          </section>
+        </Loading>
+      </Errored>
 
       <ActivityChart />
     </main>
