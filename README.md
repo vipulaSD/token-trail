@@ -16,7 +16,7 @@ Token Trail is built to explore systems and UI performance concepts end-to-end:
 
 ## Prerequisites
 
-- **Rust toolchain** (`cargo`, `rustc`, `rustfmt`, `clippy`) and a C++ compiler (`g++` / `clang++`) for building bundled DuckDB
+- **Rust toolchain** (`cargo`, `rustc`, `rustfmt`, `clippy`) — `duckdb` uses a system `libduckdb` or automatically downloads the prebuilt library at build time
 - **Node.js** and **pnpm** for the frontend (`web/`)
 
 ## Quick Start (Single Binary)
