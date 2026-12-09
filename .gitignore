@@ -1,0 +1,15 @@
+# Rust
+/target/
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# Local runtime data & databases
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+data/
+
+# OS / Editor
+.DS_Store

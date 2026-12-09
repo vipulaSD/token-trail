@@ -1,0 +1,21 @@
+[package]
+name = "token-trail"
+version = "2026.12.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Performance-focused learning project for single-binary local log observability"
+
+[dependencies]
+axum = "0.8"
+duckdb = "1.20001"
+mime_guess = "2"
+notify = "9"
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
