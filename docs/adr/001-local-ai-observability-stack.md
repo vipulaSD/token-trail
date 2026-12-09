@@ -23,11 +23,34 @@ We will build a **self-contained, single-binary local observability service** us
 
 ```mermaid
 flowchart LR
-    LOGS["Configurable Local Log Paths\n(JSONL / NDJSON / Structured Logs)"]
-    WATCH["Passive Watcher\n(Rust · notify)"]
-    DB["Embedded DuckDB\n(Normalized)"]
-    API["Axum HTTP API\n(rust-embed)"]
-    UI["SolidJS + ECharts\n(TypeScript)"]
+    LOGS["Configurable Local Log Paths<br/>(JSONL / NDJSON / Structured Logs)"]
+    WATCH["Passive Watcher<br/>(Rust, notify)"]
+    DB["Embedded DuckDB<br/>(Normalized)"]
+    API["Axum HTTP API<br/>(rust-embed)"]
+    UI["SolidJS + ECharts<br/>(TypeScript)"]
 
     LOGS --> WATCH --> DB --> API --> UI
 ```
+
+---
+
+## 3. Non-Goals
+
+- Distributed, multi-node, or multi-tenant telemetry collection.
+- Wrapping or modifying external AI coding agent CLIs.
+- Replacing general-purpose OpenTelemetry or APM platforms.
+
+---
+
+## 4. Alternatives Considered
+
+- **SQLite instead of DuckDB:** SQLite offers mature single-file storage, but DuckDB provides native columnar compression and vectorized SQL aggregations (percentiles, window functions) with minimal tuning.
+- **Separate frontend and backend deployments:** Serving the UI from a standalone Node or static server avoids compile-time asset embedding, but adds deployment steps compared to a single binary.
+
+---
+
+## 5. Trade-offs & Consequences
+
+- **Async/sync boundary:** Embedded DuckDB calls are synchronous and must run inside `tokio::task::spawn_blocking` to avoid stalling the async HTTP server.
+- **Build coupling:** `rust-embed` packages `web/dist/` at compile time, so release builds require building the frontend bundle first.
+- **Single-process writer:** Embedded DuckDB keeps deployment self-contained, at the cost of limiting concurrent external write access to the database file.

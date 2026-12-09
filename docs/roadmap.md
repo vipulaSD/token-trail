@@ -42,4 +42,4 @@ Token Trail is a **performance-focused learning project** built incrementally. E
 - **Focus:** Canvas rendering throughput in ECharts and reproducible ingestion/query benchmarks.
 - **Scope:**
   - Interactive time-range filtering, latency distribution charts, and session trace views in SolidJS + ECharts.
-  - Synthetic log generators and Criterion/load benchmarks measuring ingestion rate (events/sec), memory RSS, and p95 query latency.
+  - Synthetic log generators and Criterion/load benchmarks measuring ingestion rate (events/sec), memory resident set size (RSS), and p95 query latency.

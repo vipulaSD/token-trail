@@ -2,6 +2,8 @@
 
 A **performance-focused learning project** exploring how to build a fast, low-footprint, single-binary local observability service for AI coding agent logs using **Rust**, **embedded DuckDB**, **Axum**, **SolidJS**, and **ECharts**.
 
+Current status: Milestone 1 (Walking Skeleton). See the [Roadmap](./docs/roadmap.md) for planned work.
+
 - [ADR-001: Local AI Coding Harness Observability Stack Architecture](./docs/adr/001-local-ai-observability-stack.md)
 - [Architecture Guide](./docs/architecture.md)
 - [Learning & Development Roadmap](./docs/roadmap.md)
@@ -17,7 +19,7 @@ Token Trail is built to explore systems and UI performance concepts end-to-end:
 
 ## Prerequisites
 
-- **Rust toolchain** (`cargo`, `rustc`, `rustfmt`, `clippy`) — `duckdb` uses a system `libduckdb` or automatically downloads the prebuilt library at build time
+- **Rust toolchain** (`cargo`, `rustc`, `rustfmt`, `clippy`). `duckdb` uses a system `libduckdb` or automatically downloads the prebuilt library at build time.
 - **Node.js** and **pnpm** for the frontend (`web/`)
 
 ## Quick Start (Single Binary)
@@ -46,7 +48,7 @@ Run the Rust backend and Vite dev server in separate terminals (Vite proxies `/a
 # Terminal 1: Backend API
 cargo run
 
-# Terminal 2: Frontend dev server with HMR
+# Terminal 2: Frontend dev server with Hot Module Replacement (HMR)
 pnpm --dir web dev
 ```
 
