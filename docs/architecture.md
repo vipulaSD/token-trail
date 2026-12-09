@@ -6,14 +6,12 @@ See [ADR-001: Local AI Coding Harness Observability Stack Architecture](./adr/00
 
 ---
 
-## Overview & Performance Focus
-
-The project is structured around hands-on exploration of systems and UI performance techniques:
+## Core Components
 
 - **Event-driven filesystem watching (`notify` + Tokio):** Passively observe user-configured log directories without polling overhead or wrapping external binaries.
 - **Embedded vectorized analytics (`duckdb`):** Run columnar SQL aggregations (percentiles, error rates, latency distributions) in-process, offloading synchronous database work onto blocking threads via `tokio::task::spawn_blocking`.
-- **Single-binary static asset delivery (`axum` + `rust-embed`):** Bundle the compiled frontend assets directly into the Rust executable with MIME detection and SPA fallback routing.
-- **Fine-grained UI reactivity & canvas charting (`SolidJS` + `ECharts`):** Render dense time-series visualizations without virtual DOM diffing overhead.
+- **Single-binary static asset delivery (`axum` + `rust-embed`):** Bundle compiled single-page application (SPA) assets directly into the Rust executable with MIME detection and SPA fallback routing.
+- **Fine-grained UI reactivity and canvas charting (`SolidJS` + `ECharts`):** Render dense time-series visualizations without virtual DOM diffing overhead.
 
 ---
 
@@ -28,7 +26,7 @@ flowchart LR
     API["Axum HTTP API<br/>(+ rust-embed)"]
     UI["SolidJS + ECharts<br/>(TypeScript SPA)"]
 
-    LOGS -->|"FS events"| WATCH
+    LOGS -->|"Filesystem events"| WATCH
     WATCH -->|"new/updated files"| ADAPT
     ADAPT -->|"normalized records"| DB
     DB -->|"analytical queries"| API
@@ -52,31 +50,8 @@ flowchart LR
 
 ---
 
-## Configuration Model
+## Configuration and Packaging
 
-All runtime behavior is controlled via environment variables so log sources remain decoupled and user-configurable:
+Environment variables control all runtime behavior so log sources stay decoupled and user-configurable. See the [Configuration table](../README.md#configuration) for supported variables and defaults.
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `TOKEN_TRAIL_BIND_ADDR` | `127.0.0.1:8080` | Socket address (`ip:port`) for the HTTP server |
-| `TOKEN_TRAIL_DB_PATH` | `token-trail.duckdb` | Path to the DuckDB database file (supports `:memory:`) |
-| `TOKEN_TRAIL_WATCH_PATHS` | *(empty)* | Comma-separated list of directories or files to watch passively (e.g. `/path/to/agent-logs`) |
-| `RUST_LOG` | `token_trail=info` | `tracing-subscriber` log filter directive |
-
----
-
-## Build & Single-Binary Packaging
-
-The Rust server embeds `web/dist/` at compile time using `rust-embed`. Because of this, the frontend bundle must be built before compiling the Rust binary:
-
-1. Install frontend dependencies and build `web/dist/`:
-   ```bash
-   pnpm --dir web install
-   pnpm --dir web build
-   ```
-2. Compile the Rust binary (which embeds `web/dist/`):
-   ```bash
-   cargo build --release
-   ```
-
-During local frontend development, run `cargo run` on port `8080` alongside `pnpm --dir web dev` on port `5173`; Vite proxies `/api/*` requests to the Axum backend.
+The Rust server embeds `web/dist/` at compile time using `rust-embed`, so build the frontend bundle before compiling the Rust binary. See [Quick Start](../README.md#quick-start-single-binary) and [Local Development](../README.md#local-development) for exact build and dev-server commands.
