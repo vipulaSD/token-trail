@@ -1,3 +1,5 @@
+//! Token Trail: single-binary local log observability server.
+
 mod config;
 mod server;
 mod storage;
@@ -27,7 +29,7 @@ async fn main() {
     }
 }
 
-async fn run() -> Result<(), String> {
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     let storage = Storage::open(&config.db_path)?;
     let watcher = PassiveWatcher::start(&config.watch_paths)?;

@@ -13,9 +13,9 @@ use serde::Serialize;
 struct WebAssets;
 
 #[derive(Clone)]
-pub struct AppState {
-    pub storage: Storage,
-    pub watched_path_count: usize,
+pub(crate) struct AppState {
+    pub(crate) storage: Storage,
+    pub(crate) watched_path_count: usize,
 }
 
 #[derive(Serialize)]
@@ -37,7 +37,7 @@ struct ErrorResponse {
     error: String,
 }
 
-pub fn router(state: AppState) -> Router {
+pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health_handler))
         .fallback(static_asset_handler)
@@ -64,7 +64,9 @@ async fn health_handler(State(state): State<AppState>) -> Response {
             .into_response(),
         Ok(Err(err)) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse { error: err }),
+            Json(ErrorResponse {
+                error: err.to_string(),
+            }),
         )
             .into_response(),
         Err(err) => (
@@ -148,7 +150,7 @@ mod tests {
         let body: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["status"], "ok");
         assert_eq!(body["storage"]["engine"], "duckdb");
-        assert!(!body["storage"]["version"].as_str().unwrap_or("").is_empty());
+        assert_ne!(body["storage"]["version"].as_str().unwrap_or(""), "");
         assert_eq!(body["watched_path_count"], 2);
     }
 
