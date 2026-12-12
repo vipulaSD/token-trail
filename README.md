@@ -2,7 +2,7 @@
 
 A **performance-focused learning project** exploring how to build a fast, low-footprint, single-binary local observability service for AI coding agent logs using **Rust**, **embedded DuckDB**, **Axum**, **SolidJS**, and **ECharts**.
 
-Current status: Milestone 1 (Walking Skeleton). See the [Roadmap](./docs/roadmap.md) for planned work.
+Current status: Milestone 2 (Pluggable Source Adapters & Incremental Ingestion). See the [Roadmap](./docs/roadmap.md) for planned work.
 
 - [ADR-001: Local AI Coding Harness Observability Stack Architecture](./docs/adr/001-local-ai-observability-stack.md)
 - [Architecture Guide](./docs/architecture.md)

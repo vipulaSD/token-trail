@@ -1,3 +1,4 @@
+use crate::ingestion::{IngestionMonitor, IngestionSnapshot};
 use crate::storage::Storage;
 use axum::Json;
 use axum::Router;
@@ -16,6 +17,7 @@ struct WebAssets;
 pub(crate) struct AppState {
     pub(crate) storage: Storage,
     pub(crate) watched_path_count: usize,
+    pub(crate) ingestion_monitor: IngestionMonitor,
 }
 
 #[derive(Serialize)]
@@ -30,6 +32,7 @@ struct HealthResponse {
     version: &'static str,
     storage: StorageHealth,
     watched_path_count: usize,
+    ingestion: IngestionSnapshot,
 }
 
 #[derive(Serialize)]
@@ -45,11 +48,8 @@ pub(crate) fn router(state: AppState) -> Router {
 }
 
 async fn health_handler(State(state): State<AppState>) -> Response {
-    let storage = state.storage.clone();
-    let result = tokio::task::spawn_blocking(move || storage.duckdb_version()).await;
-
-    match result {
-        Ok(Ok(db_version)) => (
+    match state.storage.duckdb_version().await {
+        Ok(db_version) => (
             StatusCode::OK,
             Json(HealthResponse {
                 status: "ok",
@@ -59,20 +59,14 @@ async fn health_handler(State(state): State<AppState>) -> Response {
                     version: db_version,
                 },
                 watched_path_count: state.watched_path_count,
-            }),
-        )
-            .into_response(),
-        Ok(Err(err)) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorResponse {
-                error: err.to_string(),
+                ingestion: state.ingestion_monitor.snapshot(),
             }),
         )
             .into_response(),
         Err(err) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(ErrorResponse {
-                error: format!("health check task failed: {err}"),
+                error: err.to_string(),
             }),
         )
             .into_response(),
@@ -129,6 +123,7 @@ mod tests {
         router(AppState {
             storage,
             watched_path_count,
+            ingestion_monitor: IngestionMonitor::inert(),
         })
     }
 
@@ -152,6 +147,7 @@ mod tests {
         assert_eq!(body["storage"]["engine"], "duckdb");
         assert_ne!(body["storage"]["version"].as_str().unwrap_or(""), "");
         assert_eq!(body["watched_path_count"], 2);
+        assert_eq!(body["ingestion"]["records_ingested"], 0);
     }
 
     #[tokio::test]
