@@ -9,7 +9,7 @@ Token Trail is a **performance-focused learning project** built incrementally. E
 
 ## Milestones
 
-### 1. Walking Skeleton *(current)*
+### 1. Walking Skeleton *(completed)*
 - **Focus:** End-to-end single-binary structure, async/sync boundary hygiene, and minimal runtime footprint.
 - **Scope:**
   - Environment-based configuration (`TOKEN_TRAIL_BIND_ADDR`, `TOKEN_TRAIL_DB_PATH`, `TOKEN_TRAIL_WATCH_PATHS`).
@@ -18,7 +18,7 @@ Token Trail is a **performance-focused learning project** built incrementally. E
   - Axum HTTP API (`/api/health`) and `rust-embed` SPA asset delivery.
   - SolidJS + TypeScript + ECharts UI shell.
 
-### 2. Pluggable Source Adapters & Incremental Ingestion
+### 2. Pluggable Source Adapters & Incremental Ingestion *(current)*
 - **Focus:** Zero-copy / low-allocation streaming parsing and byte-offset checkpointing.
 - **Scope:**
   - Trait-based adapter boundary for common structured log formats (JSONL / NDJSON).

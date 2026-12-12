@@ -9,7 +9,7 @@ See [ADR-001: Local AI Coding Harness Observability Stack Architecture](./adr/00
 ## Core Components
 
 - **Event-driven filesystem watching (`notify` + Tokio):** Passively observe user-configured log directories without polling overhead or wrapping external binaries.
-- **Embedded vectorized analytics (`duckdb`):** Run columnar SQL aggregations (percentiles, error rates, latency distributions) in-process, offloading synchronous database work onto blocking threads via `tokio::task::spawn_blocking`.
+- **Embedded vectorized analytics (`duckdb`):** Run columnar SQL aggregations (percentiles, error rates, latency distributions) in-process on a dedicated single-owner DuckDB worker thread accessed over bounded channels.
 - **Single-binary static asset delivery (`axum` + `rust-embed`):** Bundle compiled single-page application (SPA) assets directly into the Rust executable with MIME detection and SPA fallback routing.
 - **Fine-grained UI reactivity and canvas charting (`SolidJS` + `ECharts`):** Render dense time-series visualizations without virtual DOM diffing overhead.
 
@@ -21,7 +21,7 @@ See [ADR-001: Local AI Coding Harness Observability Stack Architecture](./adr/00
 flowchart LR
     LOGS["Configurable Log Paths<br/>(JSONL / NDJSON / Structured Logs)"]
     WATCH["Passive Watcher<br/>(notify)"]
-    ADAPT["Source Adapters<br/>(planned)"]
+    ADAPT["Source Adapters & Tailer<br/>(JSONL / NDJSON)"]
     DB["Embedded DuckDB<br/>(Columnar Storage)"]
     API["Axum HTTP API<br/>(+ rust-embed)"]
     UI["SolidJS + ECharts<br/>(TypeScript SPA)"]
@@ -41,8 +41,10 @@ flowchart LR
 | --- | --- |
 | `src/main.rs` | Binary entrypoint, `tracing` initialization, component wiring, graceful shutdown |
 | `src/config.rs` | Environment-based runtime configuration and validation |
-| `src/watcher.rs` | Non-blocking passive filesystem watcher (`notify`) over configured paths |
-| `src/storage.rs` | Embedded DuckDB connection wrapper and health verification |
+| `src/adapter/` | Pluggable log-format adapters (`SourceAdapter`, zero-copy `JsonlAdapter`) |
+| `src/ingestion/` | Starvation-free debouncer, incremental byte-offset tailer, and pipeline orchestration |
+| `src/watcher.rs` | Non-blocking passive filesystem watcher (`notify`) forwarding filtered events |
+| `src/storage.rs` | Single-owner embedded DuckDB worker thread and checkpoint persistence |
 | `src/server.rs` | Axum HTTP API (`/api/health`) and `rust-embed` static SPA asset serving |
 | `web/` | SolidJS + TypeScript + Vite + ECharts frontend application |
 | `docs/adr/` | Architecture Decision Records |
