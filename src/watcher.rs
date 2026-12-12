@@ -1,14 +1,43 @@
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use std::fmt;
 use std::path::PathBuf;
 use tracing::{debug, info, warn};
 
-pub struct PassiveWatcher {
+#[derive(Debug)]
+pub(crate) enum WatcherError {
+    Init(notify::Error),
+    Watch {
+        path: PathBuf,
+        source: notify::Error,
+    },
+}
+
+impl fmt::Display for WatcherError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Init(source) => write!(f, "failed to initialize filesystem watcher: {source}"),
+            Self::Watch { path, source } => {
+                write!(f, "failed to watch '{}': {source}", path.display())
+            }
+        }
+    }
+}
+
+impl std::error::Error for WatcherError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Init(source) | Self::Watch { source, .. } => Some(source),
+        }
+    }
+}
+
+pub(crate) struct PassiveWatcher {
     _watcher: Option<RecommendedWatcher>,
     active_paths: Vec<PathBuf>,
 }
 
 impl PassiveWatcher {
-    pub fn start(paths: &[PathBuf]) -> Result<Self, String> {
+    pub(crate) fn start(paths: &[PathBuf]) -> Result<Self, WatcherError> {
         if paths.is_empty() {
             info!(
                 "no watch paths configured; set TOKEN_TRAIL_WATCH_PATHS to enable passive observation"
@@ -24,7 +53,7 @@ impl PassiveWatcher {
                 Ok(event) => debug!(kind = ?event.kind, paths = ?event.paths, "filesystem event"),
                 Err(err) => warn!(error = %err, "filesystem watcher error"),
             })
-            .map_err(|err| format!("failed to initialize filesystem watcher: {err}"))?;
+            .map_err(WatcherError::Init)?;
 
         let mut active_paths = Vec::new();
         for path in paths {
@@ -34,7 +63,10 @@ impl PassiveWatcher {
             }
             watcher
                 .watch(path, RecursiveMode::Recursive)
-                .map_err(|err| format!("failed to watch '{}': {err}", path.display()))?;
+                .map_err(|source| WatcherError::Watch {
+                    path: path.clone(),
+                    source,
+                })?;
             info!(path = %path.display(), "watching path passively");
             active_paths.push(path.clone());
         }
@@ -45,7 +77,7 @@ impl PassiveWatcher {
         })
     }
 
-    pub fn active_count(&self) -> usize {
+    pub(crate) fn active_count(&self) -> usize {
         self.active_paths.len()
     }
 }
