@@ -1,0 +1,10 @@
+.git
+.github
+.idea
+target
+web/node_modules
+web/dist
+data
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp

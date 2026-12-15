@@ -1,0 +1,26 @@
+services:
+  token-trail:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+    image: token-trail:prod
+    container_name: token-trail
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      - HOME=/tmp
+      - TOKEN_TRAIL_BIND_ADDR=0.0.0.0:8080
+      - TOKEN_TRAIL_DB_PATH=/data/token-trail.duckdb
+      - TOKEN_TRAIL_WATCH_PATHS
+    volumes:
+      - ${SNAP_REAL_HOME:-${HOME}}/.local/share/token-trail:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - fleet
+
+networks:
+  fleet:
+    name: starfleet_fleet
+    external: true
