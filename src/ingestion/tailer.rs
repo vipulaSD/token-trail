@@ -346,6 +346,18 @@ mod tests {
             .expect("tailer should initialize")
     }
 
+    fn ingest_tools(
+        tailer: &mut FileTailer,
+        path: &Path,
+        tools: &mut Vec<String>,
+    ) -> IngestOutcome {
+        tailer
+            .ingest_path(path, |_, ev| {
+                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
+            })
+            .unwrap()
+    }
+
     #[test]
     fn tails_growing_file_incrementally_across_calls() {
         let dir = TempDir::new("tail-grow");
@@ -363,11 +375,7 @@ mod tests {
         let mut tailer = new_tailer(storage);
         let mut tools = Vec::new();
 
-        let out1 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out1 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert_eq!(out1.records, 1);
         assert_eq!(out1.bytes_read, (line1.len() + 1) as u64);
         assert_eq!(tools, vec!["read_file"]);
@@ -383,11 +391,7 @@ mod tests {
             f.write_all(b"\n").unwrap();
         }
 
-        let out2 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out2 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert_eq!(out2.records, 1);
         assert_eq!(out2.bytes_read, (line2.len() + 1) as u64);
         assert_eq!(tools, vec!["read_file", "edit_file"]);
@@ -412,11 +416,7 @@ mod tests {
         let mut tailer = new_tailer(storage);
         let mut tools = Vec::new();
 
-        let out1 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out1 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert_eq!(out1.records, 1);
         assert_eq!(out1.bytes_read, (complete.len() + 1) as u64);
         assert_eq!(tools, vec!["read_file"]);
@@ -428,11 +428,7 @@ mod tests {
             f.write_all(b"\n").unwrap();
         }
 
-        let out2 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out2 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert_eq!(out2.records, 1);
         assert_eq!(
             out2.bytes_read,
@@ -466,11 +462,7 @@ mod tests {
         }
 
         let mut tools = Vec::new();
-        let out2 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out2 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert!(out2.reset);
         assert_eq!(out2.records, 1);
         assert_eq!(tools, vec!["after"]);
@@ -505,11 +497,7 @@ mod tests {
         }
 
         let mut tools = Vec::new();
-        let out2 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out2 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert!(out2.reset);
         assert_eq!(out2.records, 1);
         assert_eq!(tools, vec!["rotated"]);
@@ -547,11 +535,7 @@ mod tests {
         let storage = Storage::open(db_str).unwrap();
         let mut tailer = new_tailer(storage);
         let mut tools = Vec::new();
-        let out2 = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out2 = ingest_tools(&mut tailer, &log_path, &mut tools);
         assert_eq!(out2.records, 1);
         assert!(!out2.reset);
         assert_eq!(tools, vec!["second"]);
@@ -572,11 +556,7 @@ mod tests {
         let storage = Storage::open(":memory:").unwrap();
         let mut tailer = new_tailer(storage);
         let mut tools = Vec::new();
-        let out = tailer
-            .ingest_path(&log_path, |_, ev| {
-                tools.push(ev.tool.as_deref().unwrap_or("").to_owned());
-            })
-            .unwrap();
+        let out = ingest_tools(&mut tailer, &log_path, &mut tools);
 
         assert_eq!(out.parse_errors, 1);
         assert_eq!(out.records, 1);
