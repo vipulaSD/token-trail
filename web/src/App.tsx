@@ -9,7 +9,13 @@ import {
   onSettled,
   Show,
 } from "solid-js";
-import { fetchHealth, fetchSummary, type ToolSummary } from "./api";
+import {
+  fetchHealth,
+  fetchSessionDetail,
+  fetchSessions,
+  fetchSummary,
+  type ToolSummary,
+} from "./api";
 
 const WINDOWS = [
   { label: "15m", secs: 900 },
@@ -22,6 +28,14 @@ const WINDOWS = [
 const fmtNum = (n: number) => n.toLocaleString();
 const fmtMs = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)} ms`);
 const fmtPct = (n: number) => `${(n * 100).toFixed(1)}%`;
+const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
 const fmtError = (err: unknown) =>
   err instanceof Error ? err.message : "Backend unavailable";
 
@@ -103,11 +117,77 @@ function ToolsChart(props: { tools: ToolSummary[] }) {
   );
 }
 
+function SessionDetailPanel(props: { sessionId: string; onClose: () => void }) {
+  const detail = createMemo(() => fetchSessionDetail(props.sessionId));
+
+  return (
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Session: {props.sessionId}</h2>
+        <button type="button" class="btn" onClick={props.onClose}>
+          Close
+        </button>
+      </div>
+      <Errored fallback={(err) => <p class="status-err">{fmtError(err())}</p>}>
+        <Loading fallback={<p class="muted">Loading session events…</p>}>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Type / Tool</th>
+                  <th>Status</th>
+                  <th>Duration</th>
+                  <th>Tokens (in/out)</th>
+                  <th>Message</th>
+                </tr>
+              </thead>
+              <tbody>
+                <For each={detail().events}>
+                  {(ev) => (
+                    <tr>
+                      <td class="mono nowrap">
+                        {fmtTime(ev.event_ts ?? ev.ingested_at)}
+                      </td>
+                      <td class="mono">{ev.tool ?? ev.event_type ?? "—"}</td>
+                      <td>
+                        <span
+                          class={{
+                            "status-err":
+                              ev.level === "error" ||
+                              ev.status === "error" ||
+                              ev.status === "failed",
+                          }}
+                        >
+                          {ev.status ?? ev.level ?? "—"}
+                        </span>
+                      </td>
+                      <td class="mono">{fmtMs(ev.duration_ms)}</td>
+                      <td class="mono">
+                        {ev.input_tokens ?? 0} / {ev.output_tokens ?? 0}
+                      </td>
+                      <td class="msg">{ev.message ?? "—"}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </div>
+        </Loading>
+      </Errored>
+    </section>
+  );
+}
+
 export default function App() {
   const [windowSecs, setWindowSecs] = createSignal(3600);
+  const [selectedSession, setSelectedSession] = createSignal<string | null>(
+    null,
+  );
 
   const health = createMemo(() => fetchHealth());
   const summary = createMemo(() => fetchSummary(windowSecs()));
+  const sessions = createMemo(() => fetchSessions(25));
 
   return (
     <main class="page">
@@ -193,6 +273,63 @@ export default function App() {
           <ToolsChart tools={summary().tools} />
         </Loading>
       </Errored>
+
+      <section class="panel">
+        <h2 class="panel-title">Recent Sessions</h2>
+        <Errored
+          fallback={(err) => <p class="status-err">{fmtError(err())}</p>}
+        >
+          <Loading fallback={<p class="muted">Loading sessions…</p>}>
+            <Show
+              when={sessions().length > 0}
+              fallback={<p class="empty">No sessions ingested yet.</p>}
+            >
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Session ID</th>
+                      <th>Events</th>
+                      <th>Tokens (in / out)</th>
+                      <th>Last Seen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={sessions()}>
+                      {(s) => (
+                        <tr
+                          class={{
+                            clickable: true,
+                            selected: selectedSession() === s.session_id,
+                          }}
+                          onClick={() => setSelectedSession(s.session_id)}
+                        >
+                          <td class="mono">{s.session_id}</td>
+                          <td class="mono">{fmtNum(s.event_count)}</td>
+                          <td class="mono">
+                            {fmtNum(s.total_input_tokens)} /{" "}
+                            {fmtNum(s.total_output_tokens)}
+                          </td>
+                          <td class="mono nowrap">{fmtTime(s.last_seen_at)}</td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+              </div>
+            </Show>
+          </Loading>
+        </Errored>
+      </section>
+
+      <Show when={selectedSession()}>
+        {(id) => (
+          <SessionDetailPanel
+            sessionId={id()}
+            onClose={() => setSelectedSession(null)}
+          />
+        )}
+      </Show>
     </main>
   );
 }
