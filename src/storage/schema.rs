@@ -1,4 +1,5 @@
 use super::{FileCheckpoint, save_checkpoint_on_conn};
+use crate::adapter::ParsedEvent;
 use duckdb::Connection;
 use duckdb::types::{TimeUnit, Value};
 use std::collections::HashMap;
@@ -22,6 +23,23 @@ pub(crate) struct EventRecord {
 }
 
 impl EventRecord {
+    pub(crate) fn from_parsed(event: &ParsedEvent<'_>, file_offset: u64) -> Self {
+        Self {
+            file_offset,
+            timestamp: event.timestamp.as_deref().map(str::to_owned),
+            session_id: event.session_id.as_deref().map(str::to_owned),
+            event_type: event.event_type.as_deref().map(str::to_owned),
+            level: event.level.as_deref().map(str::to_owned),
+            tool: event.tool.as_deref().map(str::to_owned),
+            status: event.status.as_deref().map(str::to_owned),
+            message: event.message.as_deref().map(str::to_owned),
+            duration_ms: event.duration_ms,
+            input_tokens: event.input_tokens,
+            output_tokens: event.output_tokens,
+            exit_code: event.exit_code,
+        }
+    }
+
     fn has_metrics(&self) -> bool {
         self.duration_ms.is_some() || self.input_tokens.is_some() || self.output_tokens.is_some()
     }
