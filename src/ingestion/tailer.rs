@@ -1,6 +1,6 @@
 use super::TailerMetrics;
 use crate::adapter::{AdapterRegistry, ParsedEvent};
-use crate::storage::{FileCheckpoint, Storage, StorageError};
+use crate::storage::{EventRecord, FileCheckpoint, Storage, StorageError};
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::{self, File};
@@ -10,6 +10,7 @@ use tokio::sync::watch;
 use tracing::{debug, info, warn};
 
 const INITIAL_LINE_BUF_CAPACITY: usize = 4096;
+const STORAGE_BATCH_SIZE: usize = 512;
 
 #[derive(Debug)]
 pub(crate) enum TailerError {
@@ -51,6 +52,7 @@ pub(crate) struct FileTailer {
     registry: AdapterRegistry,
     checkpoints: HashMap<PathBuf, FileCheckpoint>,
     line_buf: Vec<u8>,
+    batch_buf: Vec<EventRecord>,
     metrics: TailerMetrics,
     metrics_tx: watch::Sender<TailerMetrics>,
 }
@@ -82,6 +84,7 @@ impl FileTailer {
             registry,
             checkpoints,
             line_buf: Vec::with_capacity(INITIAL_LINE_BUF_CAPACITY),
+            batch_buf: Vec::with_capacity(STORAGE_BATCH_SIZE),
             metrics: TailerMetrics::default(),
             metrics_tx,
         }
@@ -136,24 +139,34 @@ impl FileTailer {
                 source,
             })?;
         let mut reader = BufReader::new(file);
+        self.batch_buf.clear();
         let (current_offset, records, parse_errors) = read_and_parse_lines(
             &mut reader,
             &key,
             start_offset,
+            file_dev,
+            file_ino,
             adapter,
+            &self.storage,
             &mut self.line_buf,
+            &mut self.batch_buf,
             &mut on_event,
         )?;
 
         let bytes_read = current_offset.saturating_sub(start_offset);
-        if reset || bytes_read > 0 || !self.checkpoints.contains_key(&key) {
+        if reset
+            || bytes_read > 0
+            || !self.batch_buf.is_empty()
+            || !self.checkpoints.contains_key(&key)
+        {
             let checkpoint = FileCheckpoint {
                 file_dev,
                 file_ino,
                 byte_offset: current_offset,
             };
+            let batch = std::mem::take(&mut self.batch_buf);
             self.storage
-                .save_checkpoint(&key, checkpoint)
+                .persist_batch(&key, checkpoint, batch)
                 .map_err(TailerError::Storage)?;
             self.checkpoints.insert(key, checkpoint);
         }
@@ -208,12 +221,17 @@ impl FileTailer {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn read_and_parse_lines<F>(
     reader: &mut BufReader<File>,
     key: &Path,
     start_offset: u64,
+    file_dev: Option<u64>,
+    file_ino: Option<u64>,
     adapter: &dyn crate::adapter::SourceAdapter,
+    storage: &Storage,
     line_buf: &mut Vec<u8>,
+    batch_buf: &mut Vec<EventRecord>,
     on_event: &mut F,
 ) -> Result<(u64, u64, u64), TailerError>
 where
@@ -252,6 +270,18 @@ where
             Ok(Some(event)) => {
                 records = records.saturating_add(1);
                 on_event(key, &event);
+                batch_buf.push(EventRecord::from_parsed(&event, current_offset));
+                if batch_buf.len() >= STORAGE_BATCH_SIZE {
+                    let checkpoint = FileCheckpoint {
+                        file_dev,
+                        file_ino,
+                        byte_offset: current_offset,
+                    };
+                    let batch = std::mem::take(batch_buf);
+                    storage
+                        .persist_batch(key, checkpoint, batch)
+                        .map_err(TailerError::Storage)?;
+                }
             }
             Ok(None) => {}
             Err(err) => {

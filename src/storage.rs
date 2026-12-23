@@ -79,12 +79,12 @@ enum StorageRequest {
     LoadCheckpoints {
         reply: oneshot::Sender<Result<HashMap<PathBuf, FileCheckpoint>, duckdb::Error>>,
     },
+    #[cfg(test)]
     SaveCheckpoint {
         path: String,
         checkpoint: FileCheckpoint,
         reply: oneshot::Sender<Result<(), duckdb::Error>>,
     },
-    #[allow(dead_code)] // Wired into FileTailer in the follow-up stacked PR.
     PersistBatch {
         path: String,
         checkpoint: FileCheckpoint,
@@ -187,6 +187,7 @@ impl Storage {
             .map_err(StorageError::Checkpoint)
     }
 
+    #[cfg(test)]
     pub(crate) fn save_checkpoint(
         &self,
         path: &Path,
@@ -205,7 +206,6 @@ impl Storage {
             .map_err(StorageError::Checkpoint)
     }
 
-    #[allow(dead_code)] // Wired into FileTailer in the follow-up stacked PR.
     pub(crate) fn persist_batch(
         &self,
         path: &Path,
@@ -271,6 +271,7 @@ fn run_worker(conn: Connection, mut next_event_id: u64, mut rx: mpsc::Receiver<S
             StorageRequest::LoadCheckpoints { reply } => {
                 let _ = reply.send(load_checkpoints_from_conn(&conn));
             }
+            #[cfg(test)]
             StorageRequest::SaveCheckpoint {
                 path,
                 checkpoint,
