@@ -2,9 +2,7 @@ mod analytics;
 mod drilldown;
 mod schema;
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) use analytics::SummaryReport;
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) use drilldown::{EventContext, SessionDetail, SessionSummary};
 use duckdb::Connection;
 pub(crate) use schema::EventRecord;
@@ -101,25 +99,21 @@ enum StorageRequest {
     TableCounts {
         reply: oneshot::Sender<Result<TableCounts, duckdb::Error>>,
     },
-    #[cfg_attr(not(test), allow(dead_code))]
     Summary {
         window_secs: u64,
         reply: oneshot::Sender<Result<SummaryReport, duckdb::Error>>,
     },
-    #[cfg_attr(not(test), allow(dead_code))]
     Sessions {
         limit: u64,
         offset: u64,
         reply: oneshot::Sender<Result<Vec<SessionSummary>, duckdb::Error>>,
     },
-    #[cfg_attr(not(test), allow(dead_code))]
     SessionDetail {
         session_id: String,
         limit: u64,
         offset: u64,
         reply: oneshot::Sender<Result<Option<SessionDetail>, duckdb::Error>>,
     },
-    #[cfg_attr(not(test), allow(dead_code))]
     EventContext {
         event_id: u64,
         context_lines: u64,
@@ -174,7 +168,6 @@ impl Storage {
             .await
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn summary_async(
         &self,
         window_secs: u64,
@@ -183,7 +176,6 @@ impl Storage {
             .await
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn sessions_async(
         &self,
         limit: u64,
@@ -197,7 +189,6 @@ impl Storage {
         .await
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn session_detail_async(
         &self,
         session_id: String,
@@ -213,7 +204,6 @@ impl Storage {
         .await
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn event_context_async(
         &self,
         event_id: u64,
