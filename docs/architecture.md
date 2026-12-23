@@ -46,7 +46,9 @@ flowchart LR
 | `src/watcher.rs` | Non-blocking passive filesystem watcher (`notify`) forwarding filtered events |
 | `src/storage.rs` | Single-owner embedded DuckDB worker thread and checkpoint persistence |
 | `src/storage/schema.rs` | Normalized DuckDB schema (`sessions`, `events`, `tool_invocations`, `token_metrics`), indexes, and transactional `Appender` batch inserts |
-| `src/server.rs` | Axum HTTP API (`/api/health`) and `rust-embed` static SPA asset serving |
+| `src/storage/analytics.rs` | Time-windowed summary SQL aggregations (tool frequency, error rates, p50/p95 latency, token sums) |
+| `src/storage/drilldown.rs` | Bounded session listing/detail and same-file event context drill-down queries |
+| `src/server.rs` | Axum HTTP API (`/api/health`, `/api/summary`, `/api/sessions`, `/api/sessions/{session_id}`, `/api/events/{event_id}`) and `rust-embed` static SPA asset serving |
 | `web/` | SolidJS + TypeScript + Vite + ECharts frontend application |
 | `docs/adr/` | Architecture Decision Records |
 | `docs/roadmap.md` | Learning & development milestones and performance focus areas |

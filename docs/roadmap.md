@@ -25,14 +25,14 @@ Token Trail is a **performance-focused learning project** built incrementally. E
   - Incremental tailing of growing log files with rotation/truncation handling.
   - Debounced event batching from `notify` into bounded async channels.
 
-### 3. Normalized Analytical Schema (DuckDB) *(current)*
+### 3. Normalized Analytical Schema (DuckDB) *(completed)*
 - **Focus:** Columnar storage layout, batch inserts, and compression-friendly types.
 - **Scope:**
   - Normalized DuckDB tables for sessions, events, tool invocations, and token/latency metrics.
   - Appender / prepared-statement batch ingestion to minimize write transaction overhead.
   - Time-partitioned or indexed query paths for fast range scans.
 
-### 4. Time-Windowed Aggregation & Drill-Down API
+### 4. Time-Windowed Aggregation & Drill-Down API *(current)*
 - **Focus:** Fast analytical SQL queries (percentiles, error rates) and bounded payload retrieval.
 - **Scope:**
   - Time-windowed summary endpoints (tool frequency, p50/p95 latency, error rates).
