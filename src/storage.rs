@@ -1,3 +1,5 @@
+mod schema;
+
 use duckdb::Connection;
 use std::collections::HashMap;
 use std::fmt;
@@ -111,7 +113,7 @@ impl Storage {
         })?;
 
         let _ = query_version(&conn).map_err(StorageError::Query)?;
-        init_checkpoints_table(&conn).map_err(StorageError::InitSchema)?;
+        schema::init_schema(&conn).map_err(StorageError::InitSchema)?;
 
         let (tx, rx) = mpsc::channel(STORAGE_CHANNEL_CAPACITY);
         std::thread::Builder::new()
@@ -240,18 +242,6 @@ fn run_worker(conn: Connection, mut rx: mpsc::Receiver<StorageRequest>) {
 
 fn query_version(conn: &Connection) -> Result<String, duckdb::Error> {
     conn.query_row("SELECT version()", [], |row| row.get::<_, String>(0))
-}
-
-fn init_checkpoints_table(conn: &Connection) -> Result<(), duckdb::Error> {
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS ingestion_checkpoints (
-            path VARCHAR PRIMARY KEY,
-            file_dev UBIGINT,
-            file_ino UBIGINT,
-            byte_offset UBIGINT NOT NULL,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )",
-    )
 }
 
 fn load_checkpoints_from_conn(
