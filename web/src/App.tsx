@@ -1,90 +1,113 @@
 import * as echarts from "echarts";
-import { createMemo, Errored, Loading, onSettled } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  Errored,
+  For,
+  Loading,
+  onSettled,
+  Show,
+} from "solid-js";
+import { fetchHealth, fetchSummary, type ToolSummary } from "./api";
 
-interface HealthResponse {
-  status: string;
-  version: string;
-  storage: {
-    engine: string;
-    version: string;
-  };
-  watched_path_count: number;
-}
+const WINDOWS = [
+  { label: "15m", secs: 900 },
+  { label: "1h", secs: 3600 },
+  { label: "6h", secs: 21_600 },
+  { label: "24h", secs: 86_400 },
+  { label: "7d", secs: 604_800 },
+] as const;
 
-async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch("/api/health");
-  if (!res.ok) {
-    throw new Error(`Health check failed (${res.status})`);
-  }
-  return res.json() as Promise<HealthResponse>;
-}
+const fmtNum = (n: number) => n.toLocaleString();
+const fmtMs = (n: number | null) => (n === null ? "—" : `${n.toFixed(1)} ms`);
+const fmtPct = (n: number) => `${(n * 100).toFixed(1)}%`;
+const fmtError = (err: unknown) =>
+  err instanceof Error ? err.message : "Backend unavailable";
 
-function formatError(err: unknown): string {
-  return err instanceof Error ? err.message : "Backend unavailable";
-}
-
-function ActivityChart() {
+function ToolsChart(props: { tools: ToolSummary[] }) {
   let container: HTMLDivElement | undefined;
+  let chart: echarts.ECharts | undefined;
 
-  onSettled(() => {
-    if (!container) return;
-    const chart = echarts.init(container);
+  const updateChart = (tools: ToolSummary[]) => {
+    if (!chart) return;
     chart.setOption({
       backgroundColor: "transparent",
-      tooltip: { trigger: "axis" },
-      grid: { left: 40, right: 20, top: 24, bottom: 28 },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+      legend: { top: 0, right: 0, textStyle: { color: "#8b949e" } },
+      grid: { left: 48, right: 16, top: 32, bottom: 32 },
       xAxis: {
         type: "category",
-        data: ["T-5m", "T-4m", "T-3m", "T-2m", "T-1m", "Now"],
+        data: tools.map((t) => t.tool),
         axisLine: { lineStyle: { color: "#30363d" } },
         axisLabel: { color: "#8b949e" },
       },
       yAxis: {
         type: "value",
+        minInterval: 1,
         splitLine: { lineStyle: { color: "#21262d" } },
         axisLabel: { color: "#8b949e" },
       },
       series: [
         {
-          name: "Events/min",
-          type: "line",
-          smooth: true,
-          data: [0, 0, 0, 0, 0, 0],
-          lineStyle: { color: "#58a6ff", width: 2 },
-          itemStyle: { color: "#58a6ff" },
-          areaStyle: { color: "rgba(88, 166, 255, 0.14)" },
+          name: "Invocations",
+          type: "bar",
+          data: tools.map((t) => t.invocations),
+          itemStyle: { color: "#58a6ff", borderRadius: [3, 3, 0, 0] },
+        },
+        {
+          name: "Errors",
+          type: "bar",
+          data: tools.map((t) => t.error_count),
+          itemStyle: { color: "#f85149", borderRadius: [3, 3, 0, 0] },
         },
       ],
     });
+  };
 
-    const observer = new ResizeObserver(() => {
-      chart.resize();
-    });
+  onSettled(() => {
+    if (!container) return;
+    chart = echarts.init(container);
+    updateChart(props.tools);
+    const observer = new ResizeObserver(() => chart?.resize());
     observer.observe(container);
-
     return () => {
       observer.disconnect();
-      chart.dispose();
+      chart?.dispose();
+      chart = undefined;
     };
   });
 
+  createEffect(
+    () => props.tools,
+    (tools) => updateChart(tools),
+  );
+
   return (
-    <section class="chart-panel">
-      <h2 class="chart-title">
-        Sample Event Throughput — awaiting live ingestion adapters
-      </h2>
-      <div
-        ref={(el) => {
-          container = el;
-        }}
-        class="chart-container"
-      />
+    <section class="panel">
+      <h2 class="panel-title">Tool Invocations</h2>
+      <Show
+        when={props.tools.length > 0}
+        fallback={
+          <p class="empty">No tool invocations recorded in this window.</p>
+        }
+      >
+        <div
+          ref={(el) => {
+            container = el;
+          }}
+          class="chart-container"
+        />
+      </Show>
     </section>
   );
 }
 
 export default function App() {
+  const [windowSecs, setWindowSecs] = createSignal(3600);
+
   const health = createMemo(() => fetchHealth());
+  const summary = createMemo(() => fetchSummary(windowSecs()));
 
   return (
     <main class="page">
@@ -95,41 +118,81 @@ export default function App() {
             Local Observability · Rust · DuckDB · SolidJS · ECharts
           </p>
         </div>
+        <fieldset class="window-group" aria-label="Time window">
+          <For each={WINDOWS}>
+            {(w) => (
+              <button
+                type="button"
+                class={{ btn: true, active: windowSecs() === w.secs }}
+                onClick={() => setWindowSecs(w.secs)}
+              >
+                {w.label}
+              </button>
+            )}
+          </For>
+        </fieldset>
       </header>
 
-      <Errored
-        fallback={(err) => (
-          <div class="card">
-            <div class="card-label">Service Status</div>
-            <div class="card-value status-err">{formatError(err())}</div>
-          </div>
-        )}
-      >
-        <Loading fallback={<p class="subtitle">Checking backend health…</p>}>
-          <section class="grid">
-            <div class="card">
-              <div class="card-label">Service Status</div>
-              <div class="card-value status-ok">{health().status}</div>
-            </div>
-            <div class="card">
-              <div class="card-label">Binary Version</div>
-              <div class="card-value">v{health().version}</div>
-            </div>
-            <div class="card">
-              <div class="card-label">Storage Engine</div>
-              <div class="card-value">
-                {health().storage.engine} ({health().storage.version})
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-label">Watched Paths</div>
-              <div class="card-value">{health().watched_path_count}</div>
-            </div>
+      <Errored fallback={(err) => <p class="status-err">{fmtError(err())}</p>}>
+        <Loading fallback={<p class="muted">Checking backend health…</p>}>
+          <section class="health-bar">
+            <span class="status-ok">● {health().status}</span>
+            <span>v{health().version}</span>
+            <span>
+              {health().storage.engine} {health().storage.version}
+            </span>
+            <span>{health().watched_path_count} watched paths</span>
+            <span>{fmtNum(health().ingestion.records_ingested)} ingested</span>
           </section>
         </Loading>
       </Errored>
 
-      <ActivityChart />
+      <Errored fallback={(err) => <p class="status-err">{fmtError(err())}</p>}>
+        <Loading fallback={<p class="muted">Loading summary…</p>}>
+          <section class="grid">
+            <div class="card">
+              <div class="card-label">Events</div>
+              <div class="card-value">{fmtNum(summary().total_events)}</div>
+            </div>
+            <div class="card">
+              <div class="card-label">Sessions</div>
+              <div class="card-value">{fmtNum(summary().total_sessions)}</div>
+            </div>
+            <div class="card">
+              <div class="card-label">Tool Calls</div>
+              <div class="card-value">
+                {fmtNum(summary().total_tool_invocations)}
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-label">Errors</div>
+              <div
+                class={{
+                  "card-value": true,
+                  "status-err": summary().error_count > 0,
+                }}
+              >
+                {fmtNum(summary().error_count)} ({fmtPct(summary().error_rate)})
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-label">Tokens (in / out)</div>
+              <div class="card-value">
+                {fmtNum(summary().total_input_tokens)} /{" "}
+                {fmtNum(summary().total_output_tokens)}
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-label">Latency (p50 / p95)</div>
+              <div class="card-value">
+                {fmtMs(summary().latency_p50_ms)} /{" "}
+                {fmtMs(summary().latency_p95_ms)}
+              </div>
+            </div>
+          </section>
+          <ToolsChart tools={summary().tools} />
+        </Loading>
+      </Errored>
     </main>
   );
 }
