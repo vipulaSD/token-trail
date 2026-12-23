@@ -1,6 +1,9 @@
 mod schema;
 
 use duckdb::Connection;
+pub(crate) use schema::EventRecord;
+#[cfg(test)]
+pub(crate) use schema::TableCounts;
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
@@ -81,6 +84,17 @@ enum StorageRequest {
         checkpoint: FileCheckpoint,
         reply: oneshot::Sender<Result<(), duckdb::Error>>,
     },
+    #[allow(dead_code)] // Wired into FileTailer in the follow-up stacked PR.
+    PersistBatch {
+        path: String,
+        checkpoint: FileCheckpoint,
+        events: Vec<EventRecord>,
+        reply: oneshot::Sender<Result<(), duckdb::Error>>,
+    },
+    #[cfg(test)]
+    TableCounts {
+        reply: oneshot::Sender<Result<TableCounts, duckdb::Error>>,
+    },
     Shutdown {
         reply: oneshot::Sender<()>,
     },
@@ -114,11 +128,12 @@ impl Storage {
 
         let _ = query_version(&conn).map_err(StorageError::Query)?;
         schema::init_schema(&conn).map_err(StorageError::InitSchema)?;
+        let next_event_id = schema::load_next_event_id(&conn).map_err(StorageError::InitSchema)?;
 
         let (tx, rx) = mpsc::channel(STORAGE_CHANNEL_CAPACITY);
         std::thread::Builder::new()
             .name("token-trail-duckdb".to_owned())
-            .spawn(move || run_worker(conn, rx))
+            .spawn(move || run_worker(conn, next_event_id, rx))
             .map_err(StorageError::SpawnThread)?;
 
         Ok(Self { tx })
@@ -190,6 +205,38 @@ impl Storage {
             .map_err(StorageError::Checkpoint)
     }
 
+    #[allow(dead_code)] // Wired into FileTailer in the follow-up stacked PR.
+    pub(crate) fn persist_batch(
+        &self,
+        path: &Path,
+        checkpoint: FileCheckpoint,
+        events: Vec<EventRecord>,
+    ) -> Result<(), StorageError> {
+        let (reply, rx) = oneshot::channel();
+        self.tx
+            .blocking_send(StorageRequest::PersistBatch {
+                path: path.to_string_lossy().into_owned(),
+                checkpoint,
+                events,
+                reply,
+            })
+            .map_err(|_| StorageError::WorkerClosed)?;
+        rx.blocking_recv()
+            .map_err(|_| StorageError::WorkerClosed)?
+            .map_err(StorageError::Checkpoint)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn table_counts(&self) -> Result<TableCounts, StorageError> {
+        let (reply, rx) = oneshot::channel();
+        self.tx
+            .blocking_send(StorageRequest::TableCounts { reply })
+            .map_err(|_| StorageError::WorkerClosed)?;
+        rx.blocking_recv()
+            .map_err(|_| StorageError::WorkerClosed)?
+            .map_err(StorageError::Query)
+    }
+
     pub(crate) async fn shutdown(&self) {
         let (reply, rx) = oneshot::channel();
         if self
@@ -215,7 +262,7 @@ impl Storage {
     }
 }
 
-fn run_worker(conn: Connection, mut rx: mpsc::Receiver<StorageRequest>) {
+fn run_worker(conn: Connection, mut next_event_id: u64, mut rx: mpsc::Receiver<StorageRequest>) {
     while let Some(req) = rx.blocking_recv() {
         match req {
             StorageRequest::Version { reply } => {
@@ -230,6 +277,24 @@ fn run_worker(conn: Connection, mut rx: mpsc::Receiver<StorageRequest>) {
                 reply,
             } => {
                 let _ = reply.send(save_checkpoint_on_conn(&conn, &path, checkpoint));
+            }
+            StorageRequest::PersistBatch {
+                path,
+                checkpoint,
+                events,
+                reply,
+            } => {
+                let _ = reply.send(schema::persist_batch_on_conn(
+                    &conn,
+                    &path,
+                    checkpoint,
+                    &events,
+                    &mut next_event_id,
+                ));
+            }
+            #[cfg(test)]
+            StorageRequest::TableCounts { reply } => {
+                let _ = reply.send(schema::query_table_counts(&conn));
             }
             StorageRequest::Shutdown { reply } => {
                 drop(conn);
@@ -342,5 +407,108 @@ mod tests {
         assert_eq!(reloaded.get(path), Some(&updated));
 
         storage.shutdown_blocking();
+    }
+
+    fn sample_event(
+        file_offset: u64,
+        session_id: &str,
+        tool: Option<&str>,
+        duration_ms: Option<u64>,
+        input_tokens: Option<u64>,
+    ) -> EventRecord {
+        EventRecord {
+            file_offset,
+            timestamp: None,
+            session_id: Some(session_id.to_owned()),
+            event_type: Some("event".to_owned()),
+            level: Some("info".to_owned()),
+            tool: tool.map(str::to_owned),
+            status: Some("ok".to_owned()),
+            message: None,
+            duration_ms,
+            input_tokens,
+            output_tokens: None,
+            exit_code: None,
+        }
+    }
+
+    #[test]
+    fn persists_batch_into_normalized_tables_and_updates_checkpoint() {
+        let storage = Storage::open(":memory:").expect("in-memory duckdb should open");
+        let path = Path::new("/tmp/session.jsonl");
+        let cp1 = FileCheckpoint {
+            file_dev: Some(1),
+            file_ino: Some(42),
+            byte_offset: 90,
+        };
+        let events = vec![
+            sample_event(50, "sess-1", Some("read_file"), Some(12), Some(100)),
+            sample_event(90, "sess-1", None, None, None),
+        ];
+        storage.persist_batch(path, cp1, events).unwrap();
+        assert_eq!(
+            storage.table_counts().unwrap(),
+            TableCounts {
+                sessions: 1,
+                events: 2,
+                tool_invocations: 1,
+                token_metrics: 1,
+            }
+        );
+        assert_eq!(storage.load_checkpoints().unwrap().get(path), Some(&cp1));
+
+        let cp2 = FileCheckpoint {
+            byte_offset: 130,
+            ..cp1
+        };
+        let batch2 = vec![sample_event(130, "sess-1", None, Some(250), Some(50))];
+        storage.persist_batch(path, cp2, batch2).unwrap();
+        assert_eq!(
+            storage.table_counts().unwrap(),
+            TableCounts {
+                sessions: 1,
+                events: 3,
+                tool_invocations: 1,
+                token_metrics: 2,
+            }
+        );
+        storage.shutdown_blocking();
+    }
+
+    #[test]
+    fn continues_event_ids_across_storage_reopen() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("token-trail-schema-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("state.duckdb");
+        let db_str = db_path.to_str().unwrap();
+        let log_path = Path::new("/tmp/reopen.jsonl");
+        let cp = FileCheckpoint {
+            file_dev: None,
+            file_ino: None,
+            byte_offset: 10,
+        };
+
+        {
+            let storage = Storage::open(db_str).unwrap();
+            let batch = vec![sample_event(10, "sess-reopen", Some("rg"), Some(5), None)];
+            storage.persist_batch(log_path, cp, batch).unwrap();
+            storage.shutdown_blocking();
+        }
+        {
+            let storage = Storage::open(db_str).unwrap();
+            let batch = vec![sample_event(20, "sess-reopen", Some("rg"), Some(5), None)];
+            storage.persist_batch(log_path, cp, batch).unwrap();
+            let counts = storage.table_counts().unwrap();
+            assert_eq!(counts.events, 2);
+            assert_eq!(counts.tool_invocations, 2);
+            assert_eq!(counts.token_metrics, 2);
+            storage.shutdown_blocking();
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }
