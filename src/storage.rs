@@ -1,5 +1,8 @@
+mod analytics;
 mod schema;
 
+#[allow(dead_code)]
+pub(crate) use analytics::SummaryReport;
 use duckdb::Connection;
 pub(crate) use schema::EventRecord;
 #[cfg(test)]
@@ -95,6 +98,11 @@ enum StorageRequest {
     TableCounts {
         reply: oneshot::Sender<Result<TableCounts, duckdb::Error>>,
     },
+    #[cfg_attr(not(test), allow(dead_code))]
+    Summary {
+        window_secs: u64,
+        reply: oneshot::Sender<Result<SummaryReport, duckdb::Error>>,
+    },
     Shutdown {
         reply: oneshot::Sender<()>,
     },
@@ -140,9 +148,26 @@ impl Storage {
     }
 
     pub(crate) async fn duckdb_version(&self) -> Result<String, StorageError> {
+        self.send_query(|reply| StorageRequest::Version { reply })
+            .await
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) async fn summary_async(
+        &self,
+        window_secs: u64,
+    ) -> Result<SummaryReport, StorageError> {
+        self.send_query(|reply| StorageRequest::Summary { window_secs, reply })
+            .await
+    }
+
+    async fn send_query<T>(
+        &self,
+        make: impl FnOnce(oneshot::Sender<Result<T, duckdb::Error>>) -> StorageRequest,
+    ) -> Result<T, StorageError> {
         let (reply, rx) = oneshot::channel();
         self.tx
-            .send(StorageRequest::Version { reply })
+            .send(make(reply))
             .await
             .map_err(|_| StorageError::WorkerClosed)?;
         rx.await
@@ -296,6 +321,9 @@ fn run_worker(conn: Connection, mut next_event_id: u64, mut rx: mpsc::Receiver<S
             #[cfg(test)]
             StorageRequest::TableCounts { reply } => {
                 let _ = reply.send(schema::query_table_counts(&conn));
+            }
+            StorageRequest::Summary { window_secs, reply } => {
+                let _ = reply.send(analytics::query_summary(&conn, window_secs));
             }
             StorageRequest::Shutdown { reply } => {
                 drop(conn);
