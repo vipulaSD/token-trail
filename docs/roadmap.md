@@ -18,14 +18,14 @@ Token Trail is a **performance-focused learning project** built incrementally. E
   - Axum HTTP API (`/api/health`) and `rust-embed` SPA asset delivery.
   - SolidJS + TypeScript + ECharts UI shell.
 
-### 2. Pluggable Source Adapters & Incremental Ingestion *(current)*
+### 2. Pluggable Source Adapters & Incremental Ingestion *(completed)*
 - **Focus:** Zero-copy / low-allocation streaming parsing and byte-offset checkpointing.
 - **Scope:**
   - Trait-based adapter boundary for common structured log formats (JSONL / NDJSON).
   - Incremental tailing of growing log files with rotation/truncation handling.
   - Debounced event batching from `notify` into bounded async channels.
 
-### 3. Normalized Analytical Schema (DuckDB)
+### 3. Normalized Analytical Schema (DuckDB) *(current)*
 - **Focus:** Columnar storage layout, batch inserts, and compression-friendly types.
 - **Scope:**
   - Normalized DuckDB tables for sessions, events, tool invocations, and token/latency metrics.

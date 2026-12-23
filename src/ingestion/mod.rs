@@ -239,15 +239,22 @@ mod tests {
         drop(watcher);
         handle.shutdown().await;
 
-        let checkpoints = tokio::task::spawn_blocking({
+        let (checkpoints, counts) = tokio::task::spawn_blocking({
             let storage = storage.clone();
-            move || storage.load_checkpoints()
+            move || {
+                Ok::<_, crate::storage::StorageError>((
+                    storage.load_checkpoints()?,
+                    storage.table_counts()?,
+                ))
+            }
         })
         .await
         .unwrap()
         .unwrap();
         let canonical = fs::canonicalize(&log_path).unwrap();
         assert!(checkpoints.contains_key(&canonical));
+        assert_eq!(counts.events, 2);
+        assert_eq!(counts.tool_invocations, 2);
 
         storage.shutdown().await;
         let _ = fs::remove_dir_all(&dir);
