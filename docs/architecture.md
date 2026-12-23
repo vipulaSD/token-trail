@@ -45,6 +45,7 @@ flowchart LR
 | `src/ingestion/` | Starvation-free debouncer, incremental byte-offset tailer, and pipeline orchestration |
 | `src/watcher.rs` | Non-blocking passive filesystem watcher (`notify`) forwarding filtered events |
 | `src/storage.rs` | Single-owner embedded DuckDB worker thread and checkpoint persistence |
+| `src/storage/schema.rs` | Normalized DuckDB schema (`sessions`, `events`, `tool_invocations`, `token_metrics`), indexes, and transactional `Appender` batch inserts |
 | `src/server.rs` | Axum HTTP API (`/api/health`) and `rust-embed` static SPA asset serving |
 | `web/` | SolidJS + TypeScript + Vite + ECharts frontend application |
 | `docs/adr/` | Architecture Decision Records |
