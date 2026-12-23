@@ -1,8 +1,11 @@
 mod analytics;
+mod drilldown;
 mod schema;
 
-#[allow(dead_code)]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) use analytics::SummaryReport;
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) use drilldown::{EventContext, SessionDetail, SessionSummary};
 use duckdb::Connection;
 pub(crate) use schema::EventRecord;
 #[cfg(test)]
@@ -103,6 +106,25 @@ enum StorageRequest {
         window_secs: u64,
         reply: oneshot::Sender<Result<SummaryReport, duckdb::Error>>,
     },
+    #[cfg_attr(not(test), allow(dead_code))]
+    Sessions {
+        limit: u64,
+        offset: u64,
+        reply: oneshot::Sender<Result<Vec<SessionSummary>, duckdb::Error>>,
+    },
+    #[cfg_attr(not(test), allow(dead_code))]
+    SessionDetail {
+        session_id: String,
+        limit: u64,
+        offset: u64,
+        reply: oneshot::Sender<Result<Option<SessionDetail>, duckdb::Error>>,
+    },
+    #[cfg_attr(not(test), allow(dead_code))]
+    EventContext {
+        event_id: u64,
+        context_lines: u64,
+        reply: oneshot::Sender<Result<Option<EventContext>, duckdb::Error>>,
+    },
     Shutdown {
         reply: oneshot::Sender<()>,
     },
@@ -159,6 +181,50 @@ impl Storage {
     ) -> Result<SummaryReport, StorageError> {
         self.send_query(|reply| StorageRequest::Summary { window_secs, reply })
             .await
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) async fn sessions_async(
+        &self,
+        limit: u64,
+        offset: u64,
+    ) -> Result<Vec<SessionSummary>, StorageError> {
+        self.send_query(|reply| StorageRequest::Sessions {
+            limit,
+            offset,
+            reply,
+        })
+        .await
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) async fn session_detail_async(
+        &self,
+        session_id: String,
+        limit: u64,
+        offset: u64,
+    ) -> Result<Option<SessionDetail>, StorageError> {
+        self.send_query(|reply| StorageRequest::SessionDetail {
+            session_id,
+            limit,
+            offset,
+            reply,
+        })
+        .await
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) async fn event_context_async(
+        &self,
+        event_id: u64,
+        context_lines: u64,
+    ) -> Result<Option<EventContext>, StorageError> {
+        self.send_query(|reply| StorageRequest::EventContext {
+            event_id,
+            context_lines,
+            reply,
+        })
+        .await
     }
 
     async fn send_query<T>(
@@ -324,6 +390,37 @@ fn run_worker(conn: Connection, mut next_event_id: u64, mut rx: mpsc::Receiver<S
             }
             StorageRequest::Summary { window_secs, reply } => {
                 let _ = reply.send(analytics::query_summary(&conn, window_secs));
+            }
+            StorageRequest::Sessions {
+                limit,
+                offset,
+                reply,
+            } => {
+                let _ = reply.send(drilldown::query_sessions(&conn, limit, offset));
+            }
+            StorageRequest::SessionDetail {
+                session_id,
+                limit,
+                offset,
+                reply,
+            } => {
+                let _ = reply.send(drilldown::query_session_detail(
+                    &conn,
+                    &session_id,
+                    limit,
+                    offset,
+                ));
+            }
+            StorageRequest::EventContext {
+                event_id,
+                context_lines,
+                reply,
+            } => {
+                let _ = reply.send(drilldown::query_event_context(
+                    &conn,
+                    event_id,
+                    context_lines,
+                ));
             }
             StorageRequest::Shutdown { reply } => {
                 drop(conn);
